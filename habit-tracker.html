@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raka's Daily Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0c0a;
+    --surface: #141210;
+    --surface2: #1c1916;
+    --border: #2a2520;
+    --gold: #c9a84c;
+    --gold-dim: #7a6330;
+    --gold-glow: rgba(201,168,76,0.12);
+    --text: #e8dcc8;
+    --text-dim: #7a6e60;
+    --text-muted: #4a4238;
+    --green: #6ab187;
+    --red: #c96b5a;
+    --radius: 4px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Subtle grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 40px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-left h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2rem;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .header-left .subtitle {
+    font-size: 0.65rem;
+    color: var(--gold);
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  .date-display {
+    text-align: right;
+  }
+
+  .date-display .day {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2.8rem;
+    font-weight: 600;
+    color: var(--gold);
+    line-height: 1;
+  }
+
+  .date-display .month-year {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  /* ── DATE STRIP ── */
+  .date-strip {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 32px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .date-strip::-webkit-scrollbar { display: none; }
+
+  .date-pill {
+    flex-shrink: 0;
+    width: 44px;
+    height: 62px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    background: var(--surface);
+  }
+
+  .date-pill:hover { border-color: var(--gold-dim); }
+
+  .date-pill.active {
+    border-color: var(--gold);
+    background: var(--gold-glow);
+  }
+
+  .date-pill .dow {
+    font-size: 0.5rem;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .date-pill .d {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .date-pill.active .d { color: var(--gold); }
+
+  .date-pill .dot-row {
+    display: flex;
+    gap: 2px;
+  }
+
+  .dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+
+  .dot.done { background: var(--green); }
+  .dot.missed { background: var(--red); opacity: 0.5; }
+
+  /* ── PROGRESS RING ── */
+  .progress-section {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 28px;
+  }
+
+  .ring-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .ring-wrap svg { transform: rotate(-90deg); }
+
+  .ring-bg { fill: none; stroke: var(--border); stroke-width: 3; }
+  .ring-fill {
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 3;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s ease;
+  }
+
+  .ring-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ring-pct {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.6rem;
+    font-weight: 600;
+    color: var(--gold);
+    line-height: 1;
+  }
+
+  .ring-label {
+    font-size: 0.5rem;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .progress-stats {
+    flex: 1;
+  }
+
+  .stat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stat-row:last-child { border-bottom: none; }
+
+  .stat-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .stat-val {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .stat-val.gold { color: var(--gold); }
+
+  /* ── HABITS ── */
+  .section-label {
+    font-size: 0.55rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .habits-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 28px;
+  }
+
+  .habit-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .habit-row::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 2px;
+    background: var(--gold);
+    transform: scaleY(0);
+    transition: transform 0.2s ease;
+  }
+
+  .habit-row.done::before { transform: scaleY(1); }
+
+  .habit-row:hover { border-color: var(--border); background: var(--surface2); }
+  .habit-row.done { background: var(--surface2); border-color: #2a2820; }
+
+  .check-box {
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+    font-size: 10px;
+    color: var(--green);
+  }
+
+  .habit-row.done .check-box {
+    background: rgba(106,177,135,0.1);
+    border-color: var(--green);
+  }
+
+  .habit-info { flex: 1; }
+
+  .habit-name {
+    font-size: 0.78rem;
+    color: var(--text);
+    letter-spacing: 0.03em;
+    transition: color 0.15s;
+  }
+
+  .habit-row.done .habit-name {
+    color: var(--text-dim);
+  }
+
+  .habit-meta {
+    font-size: 0.55rem;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    margin-top: 3px;
+    text-transform: uppercase;
+  }
+
+  .habit-streak {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  .habit-streak.hot { color: var(--gold); }
+
+  .habit-actions {
+    display: flex;
+    gap: 6px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .habit-row:hover .habit-actions { opacity: 1; }
+
+  .act-btn {
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    border: 1px solid var(--border);
+    background: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.1s;
+  }
+  .act-btn:hover { color: var(--red); border-color: var(--red); }
+
+  /* ── ADD HABIT ── */
+  .add-section {
+    margin-bottom: 28px;
+  }
+
+  .add-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .add-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.15s;
+    font-weight: 300;
+  }
+
+  .add-input:focus { border-color: var(--gold-dim); }
+  .add-input::placeholder { color: var(--text-muted); }
+
+  .add-btn {
+    padding: 10px 18px;
+    background: var(--gold-glow);
+    border: 1px solid var(--gold-dim);
+    color: var(--gold);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: all 0.15s;
+  }
+
+  .add-btn:hover {
+    background: rgba(201,168,76,0.2);
+    border-color: var(--gold);
+  }
+
+  .category-select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    padding: 10px 10px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  /* ── WEEKLY GRID ── */
+  .weekly-section { margin-bottom: 28px; }
+
+  .week-grid {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .week-header {
+    display: grid;
+    grid-template-columns: 1fr repeat(7, 32px);
+    gap: 0;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .week-header .wh-blank { }
+
+  .week-header .wh-day {
+    font-size: 0.5rem;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .week-header .wh-day.today { color: var(--gold); }
+
+  .week-row {
+    display: grid;
+    grid-template-columns: 1fr repeat(7, 32px);
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+
+  .week-row:last-child { border-bottom: none; }
+
+  .week-habit-name {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 160px;
+  }
+
+  .week-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .week-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+
+  .week-dot.done { background: var(--green); }
+  .week-dot.today-cell { background: var(--border); border: 1px solid var(--gold-dim); }
+  .week-dot.today-cell.done { background: var(--gold); border-color: var(--gold); }
+
+  /* ── QUOTE ── */
+  .quote-block {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--gold-dim);
+    background: var(--surface);
+    border-radius: var(--radius);
+  }
+
+  .quote-text {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1rem;
+    font-style: italic;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+
+  .quote-attr {
+    font-size: 0.55rem;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-top: 10px;
+  }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface2);
+    border: 1px solid var(--gold-dim);
+    color: var(--gold);
+    padding: 10px 20px;
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    border-radius: var(--radius);
+    opacity: 0;
+    transition: all 0.3s ease;
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* ── COMPLETE OVERLAY ── */
+  .complete-banner {
+    display: none;
+    padding: 16px;
+    text-align: center;
+    background: rgba(106,177,135,0.05);
+    border: 1px solid rgba(106,177,135,0.2);
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+  }
+
+  .complete-banner.show { display: block; }
+
+  .complete-banner .cb-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.2rem;
+    color: var(--green);
+  }
+
+  .complete-banner .cb-sub {
+    font-size: 0.55rem;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <h1>Daily Tracker</h1>
+      <div class="subtitle">The Raka Protocol</div>
+    </div>
+    <div class="date-display">
+      <div class="day" id="hdr-day">—</div>
+      <div class="month-year" id="hdr-month">—</div>
+    </div>
+  </div>
+
+  <!-- 7-day strip -->
+  <div class="date-strip" id="date-strip"></div>
+
+  <!-- Progress ring -->
+  <div class="progress-section">
+    <div class="ring-wrap">
+      <svg width="80" height="80" viewBox="0 0 80 80">
+        <circle class="ring-bg" cx="40" cy="40" r="34"/>
+        <circle class="ring-fill" id="ring-fill" cx="40" cy="40" r="34"
+          stroke-dasharray="213.6"
+          stroke-dashoffset="213.6"/>
+      </svg>
+      <div class="ring-text">
+        <span class="ring-pct" id="ring-pct">0%</span>
+        <span class="ring-label">done</span>
+      </div>
+    </div>
+    <div class="progress-stats">
+      <div class="stat-row">
+        <span class="stat-label">Completed</span>
+        <span class="stat-val" id="stat-done">0 / 0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Best Streak</span>
+        <span class="stat-val gold" id="stat-streak">0 days</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Week Score</span>
+        <span class="stat-val" id="stat-week">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Complete banner -->
+  <div class="complete-banner" id="complete-banner">
+    <div class="cb-title">All done for today ✦</div>
+    <div class="cb-sub">Full commitment. Keep the streak alive.</div>
+  </div>
+
+  <!-- Today's habits -->
+  <div class="section-label">Today's Habits</div>
+  <div class="habits-list" id="habits-list"></div>
+
+  <!-- Add habit -->
+  <div class="add-section">
+    <div class="add-row">
+      <input class="add-input" id="new-habit-input" placeholder="Add a new habit..." />
+      <select class="category-select" id="new-habit-cat">
+        <option value="morning">Morning</option>
+        <option value="trading">Trading</option>
+        <option value="business">Business</option>
+        <option value="health">Health</option>
+        <option value="evening">Evening</option>
+      </select>
+      <button class="add-btn" onclick="addHabit()">+ Add</button>
+    </div>
+  </div>
+
+  <!-- Weekly grid -->
+  <div class="weekly-section">
+    <div class="section-label">This Week</div>
+    <div class="week-grid">
+      <div class="week-header" id="week-header"></div>
+      <div id="week-rows"></div>
+    </div>
+  </div>
+
+  <!-- Quote -->
+  <div class="quote-block">
+    <div class="quote-text" id="daily-quote">—</div>
+    <div class="quote-attr">Bhagavad Gita</div>
+  </div>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── DATA ──
+const STORAGE_KEY = 'raka_habits_v2';
+const STORAGE_LOG = 'raka_log_v2';
+
+const DEFAULT_HABITS = [
+  { id: 'h1', name: 'Morning silence & visualization', category: 'morning' },
+  { id: 'h2', name: 'Backtesting — 4h+ with journal', category: 'trading' },
+  { id: 'h3', name: 'Review & log trades', category: 'trading' },
+  { id: 'h4', name: 'BWV outreach — 10+ DMs', category: 'business' },
+  { id: 'h5', name: 'NY session trading', category: 'trading' },
+  { id: 'h6', name: 'Workout / movement', category: 'health' },
+  { id: 'h7', name: 'Nightly reflection & planning', category: 'evening' },
+];
+
+const QUOTES = [
+  { text: "You have a right to perform your prescribed duties, but you are not entitled to the fruits of your actions.", attr: "2.47" },
+  { text: "Let a man lift himself by his own self alone, let him not lower himself; for this self alone is the friend of oneself, and this self alone is the enemy.", attr: "6.5" },
+  { text: "The mind acts like an enemy for those who do not control it.", attr: "6.6" },
+  { text: "It is better to perform one's own duties imperfectly than to master the duties of another.", attr: "3.35" },
+  { text: "A person who is not disturbed in mind, even amidst the threefold miseries or elated when there is happiness, is certainly the person eligible for liberation.", attr: "2.56" },
+  { text: "For one who has conquered the mind, the mind is the best of friends; but for one who has failed to do so, the mind will remain the greatest enemy.", attr: "6.6" },
+  { text: "Perform your duty equipoised, abandoning all attachment to success or failure.", attr: "2.48" },
+];
+
+let habits = [];
+let log = {}; // { 'YYYY-MM-DD': { habitId: true/false } }
+let selectedDate = todayStr();
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function dateStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function load() {
+  try {
+    const h = localStorage.getItem(STORAGE_KEY);
+    habits = h ? JSON.parse(h) : [...DEFAULT_HABITS];
+    const l = localStorage.getItem(STORAGE_LOG);
+    log = l ? JSON.parse(l) : {};
+  } catch(e) {
+    habits = [...DEFAULT_HABITS];
+    log = {};
+  }
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
+  localStorage.setItem(STORAGE_LOG, JSON.stringify(log));
+}
+
+function toggleHabit(id) {
+  if (!log[selectedDate]) log[selectedDate] = {};
+  log[selectedDate][id] = !log[selectedDate][id];
+  save();
+  render();
+  if (log[selectedDate][id]) {
+    const h = habits.find(x => x.id === id);
+    showToast(h ? `✦ ${h.name.split(' ').slice(0,3).join(' ')}` : '✦ Done');
+  }
+}
+
+function addHabit() {
+  const inp = document.getElementById('new-habit-input');
+  const cat = document.getElementById('new-habit-cat');
+  const name = inp.value.trim();
+  if (!name) return;
+  const id = 'h' + Date.now();
+  habits.push({ id, name, category: cat.value });
+  inp.value = '';
+  save();
+  render();
+  showToast('Habit added');
+}
+
+function deleteHabit(id) {
+  habits = habits.filter(h => h.id !== id);
+  save();
+  render();
+  showToast('Habit removed');
+}
+
+function getStreak(habitId) {
+  let streak = 0;
+  const d = new Date();
+  // don't count today if not done yet
+  for (let i = 0; i < 365; i++) {
+    const ds = dateStr(d);
+    if (ds === todayStr() && i === 0) { d.setDate(d.getDate()-1); continue; }
+    if (log[ds] && log[ds][habitId]) {
+      streak++;
+      d.setDate(d.getDate()-1);
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+function getBestStreak() {
+  let best = 0;
+  habits.forEach(h => {
+    const s = getStreak(h.id);
+    if (s > best) best = s;
+  });
+  return best;
+}
+
+function getWeekScore() {
+  const days = [];
+  const d = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const dd = new Date(d);
+    dd.setDate(d.getDate() - i);
+    days.push(dateStr(dd));
+  }
+  let total = 0, done = 0;
+  days.forEach(ds => {
+    habits.forEach(h => {
+      total++;
+      if (log[ds] && log[ds][h.id]) done++;
+    });
+  });
+  return total === 0 ? 0 : Math.round((done/total)*100);
+}
+
+function render() {
+  renderHeader();
+  renderDateStrip();
+  renderProgress();
+  renderHabits();
+  renderWeekGrid();
+  renderQuote();
+}
+
+function renderHeader() {
+  const d = new Date();
+  document.getElementById('hdr-day').textContent = d.getDate();
+  document.getElementById('hdr-month').textContent = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase();
+}
+
+function renderDateStrip() {
+  const strip = document.getElementById('date-strip');
+  strip.innerHTML = '';
+  const today = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const ds = dateStr(d);
+    const dow = d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+    const dayLog = log[ds] || {};
+    const doneCount = habits.filter(h => dayLog[h.id]).length;
+    const total = habits.length;
+
+    const pill = document.createElement('div');
+    pill.className = 'date-pill' + (ds === selectedDate ? ' active' : '');
+    pill.onclick = () => { selectedDate = ds; render(); };
+
+    const dots = habits.slice(0,4).map(h => {
+      const isDone = dayLog[h.id];
+      const isPast = ds < todayStr();
+      return `<div class="dot ${isDone ? 'done' : (isPast ? 'missed' : '')}"></div>`;
+    }).join('');
+
+    pill.innerHTML = `
+      <span class="dow">${dow}</span>
+      <span class="d">${d.getDate()}</span>
+      <div class="dot-row">${dots}</div>
+    `;
+    strip.appendChild(pill);
+  }
+}
+
+function renderProgress() {
+  const dayLog = log[selectedDate] || {};
+  const total = habits.length;
+  const done = habits.filter(h => dayLog[h.id]).length;
+  const pct = total === 0 ? 0 : Math.round((done/total)*100);
+
+  const circumference = 213.6;
+  const offset = circumference - (pct/100) * circumference;
+  document.getElementById('ring-fill').style.strokeDashoffset = offset;
+  document.getElementById('ring-pct').textContent = pct + '%';
+  document.getElementById('stat-done').textContent = `${done} / ${total}`;
+  document.getElementById('stat-streak').textContent = getBestStreak() + ' days';
+  document.getElementById('stat-week').textContent = getWeekScore() + '%';
+
+  const banner = document.getElementById('complete-banner');
+  banner.classList.toggle('show', total > 0 && done === total);
+}
+
+function renderHabits() {
+  const list = document.getElementById('habits-list');
+  const dayLog = log[selectedDate] || {};
+  list.innerHTML = '';
+
+  const catOrder = ['morning', 'trading', 'business', 'health', 'evening'];
+  const sorted = [...habits].sort((a,b) => catOrder.indexOf(a.category) - catOrder.indexOf(b.category));
+
+  sorted.forEach(h => {
+    const done = !!dayLog[h.id];
+    const streak = getStreak(h.id);
+    const row = document.createElement('div');
+    row.className = 'habit-row' + (done ? ' done' : '');
+    row.innerHTML = `
+      <div class="check-box">${done ? '✓' : ''}</div>
+      <div class="habit-info">
+        <div class="habit-name">${h.name}</div>
+        <div class="habit-meta">${h.category}</div>
+      </div>
+      <div class="habit-streak ${streak >= 3 ? 'hot' : ''}">${streak > 0 ? streak + '🔥'.slice(0,streak>=3?2:0) || streak : ''}</div>
+      <div class="habit-actions">
+        <button class="act-btn" onclick="event.stopPropagation(); deleteHabit('${h.id}')">✕</button>
+      </div>
+    `;
+    row.addEventListener('click', () => toggleHabit(h.id));
+    list.appendChild(row);
+  });
+}
+
+function renderWeekGrid() {
+  const today = new Date();
+  const days = [];
+  const dows = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    days.push(dateStr(d));
+    dows.push({ ds: dateStr(d), label: d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0,1), isToday: dateStr(d) === todayStr() });
+  }
+
+  // Header
+  const wh = document.getElementById('week-header');
+  wh.innerHTML = '<div class="wh-blank"></div>' + dows.map(d =>
+    `<div class="wh-day${d.isToday ? ' today' : ''}">${d.label}</div>`
+  ).join('');
+
+  // Rows
+  const wr = document.getElementById('week-rows');
+  wr.innerHTML = '';
+  habits.forEach(h => {
+    const row = document.createElement('div');
+    row.className = 'week-row';
+    const cells = days.map((ds, i) => {
+      const done = log[ds] && log[ds][h.id];
+      const isToday = dows[i].isToday;
+      return `<div class="week-cell"><div class="week-dot${done ? ' done' : ''}${isToday ? ' today-cell' : ''}"></div></div>`;
+    }).join('');
+    row.innerHTML = `<div class="week-habit-name">${h.name}</div>${cells}`;
+    wr.appendChild(row);
+  });
+}
+
+function renderQuote() {
+  const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(),0,0)) / 86400000);
+  const q = QUOTES[dayOfYear % QUOTES.length];
+  document.getElementById('daily-quote').textContent = '\u201C' + q.text + '\u201D';
+  document.querySelector('.quote-attr').textContent = 'Bhagavad Gita ' + q.attr;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// Enter key for add
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('new-habit-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addHabit();
+  });
+});
+
+// Init
+load();
+render();
+</script>
+</body>
+</html>
